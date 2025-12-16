@@ -1,0 +1,177 @@
+import random
+import time
+
+# --- Game Setup ---
+LAP_LENGTH = 10  # Arbitrary unit representing segment of a lap
+TOTAL_LAPS = 5
+
+class F1Car:
+    def __init__(self, name):
+        self.name = name
+        self.current_lap = 1
+        self.lap_progress = 0
+        self.engine_stress = 0  # 0 to 100
+        self.tire_wear = 0      # 0 to 100
+        self.pit_stops = 0
+        self.total_time = 0.0
+        self.is_player = (name == "Player Car")
+
+    def get_status(self):
+        return (f"Lap: {self.current_lap}/{TOTAL_LAPS} | "
+                f"Progress: {self.lap_progress * 10}% | "
+                f"Engine Stress: {self.engine_stress}% | "
+                f"Tire Wear: {self.tire_wear}% | "
+                f"Total Time: {self.total_time:.2f}s")
+
+    def drive_lap_segment(self, speed):
+        """Simulates driving one segment of the lap."""
+        
+        # 1. Update Progress
+        self.lap_progress += 1
+        
+        # 2. Calculate Time Taken for this segment (Higher speed = less time)
+        base_time = 1.0
+        time_taken = base_time / (speed / 100.0)
+        
+        # Apply penalties for wear and stress
+        wear_penalty = self.tire_wear / 500.0
+        stress_penalty = self.engine_stress / 750.0
+        
+        time_taken += wear_penalty + stress_penalty
+        self.total_time += time_taken
+        
+        # 3. Update Wear and Stress (Higher speed = more wear/stress)
+        self.engine_stress += speed * 0.05 + random.uniform(0, 1.5)
+        self.tire_wear += speed * 0.04 + random.uniform(0, 1.0)
+        
+        # Cap values at 100
+        self.engine_stress = min(self.engine_stress, 100)
+        self.tire_wear = min(self.tire_wear, 100)
+        
+        # 4. Check for Lap Completion
+        if self.lap_progress >= LAP_LENGTH:
+            if self.current_lap < TOTAL_LAPS:
+                print(f"--- {self.name} completes Lap {self.current_lap}! ---")
+                self.current_lap += 1
+                self.lap_progress = 0
+            elif self.current_lap == TOTAL_LAPS:
+                # Race finished
+                self.current_lap += 1 # Set to finished state
+
+    def pit_stop(self):
+        """Simulates a pit stop."""
+        pit_time = random.uniform(20.0, 25.0)  # Pit stops take significant time
+        self.total_time += pit_time
+        self.tire_wear = 0
+        self.engine_stress = max(0, self.engine_stress - 50) # Reduce stress slightly
+        self.pit_stops += 1
+        
+        print(f"\n* * * {self.name} PITS! New tires and slight repair. Time cost: {pit_time:.2f}s * * *")
+        time.sleep(1) # Pause for dramatic effect
+
+def get_player_action(car):
+    """Gets and validates player input."""
+    
+    print("\n" + "="*30)
+    print(car.get_status())
+    print("What is your action?")
+    print("1. Push (Speed: 100-110) - High risk/reward")
+    print("2. Normal (Speed: 90-100) - Balanced")
+    print("3. Conserve (Speed: 80-90) - Low stress/wear")
+    print("4. Pit Stop - Change tires/Cool engine")
+    print("="*30)
+    
+    while True:
+        try:
+            choice = input("Enter choice (1-4): ")
+            if choice == '1':
+                return random.uniform(100, 110), "Push"
+            elif choice == '2':
+                return random.uniform(90, 100), "Normal"
+            elif choice == '3':
+                return random.uniform(80, 90), "Conserve"
+            elif choice == '4':
+                car.pit_stop()
+                return None, "Pit"
+            else:
+                print("Invalid choice. Please enter 1, 2, 3, or 4.")
+        except ValueError:
+            print("Invalid input.")
+
+def get_opponent_action(car):
+    """Simple AI for the opponent."""
+    
+    # AI strategy: Pit if tires are critical (>80%) or stress is high (>70%)
+    if car.tire_wear > 80 or car.engine_stress > 70:
+        car.pit_stop()
+        return None, "Pit"
+    
+    # Otherwise, drive based on current wear/stress
+    elif car.tire_wear > 60:
+        # Conserve if wear is high
+        return random.uniform(80, 90), "Conserve"
+    elif car.engine_stress > 50:
+        # Normal speed if stress is moderate
+        return random.uniform(90, 100), "Normal"
+    else:
+        # Push if car is healthy
+        return random.uniform(100, 110), "Push"
+
+# --- Main Game Loop ---
+def start_race():
+    
+    print("\n" + "="*50)
+    print("         F1 TEXT-BASED RACING SIMULATOR")
+    print("="*50 + "\n")
+    
+    player_car = F1Car("Player Car")
+    opponent_car = F1Car("AI Opponent")
+    
+    cars = [player_car, opponent_car]
+    
+    while player_car.current_lap <= TOTAL_LAPS or opponent_car.current_lap <= TOTAL_LAPS:
+        
+        # 1. Player Turn
+        if player_car.current_lap <= TOTAL_LAPS:
+            speed, action = get_player_action(player_car)
+            if action != "Pit":
+                print(f"\nPlayer Car action: **{action}**")
+                player_car.drive_lap_segment(speed)
+            
+        # 2. Opponent Turn
+        if opponent_car.current_lap <= TOTAL_LAPS:
+            speed, action = get_opponent_action(opponent_car)
+            if action != "Pit":
+                print(f"AI Opponent action: {action}")
+                opponent_car.drive_lap_segment(speed)
+
+        # 3. Display current race standings
+        cars.sort(key=lambda car: car.total_time)
+        print("\n--- RACE STANDINGS (After Segment) ---")
+        for i, car in enumerate(cars):
+            if car.current_lap <= TOTAL_LAPS:
+                position = f"P{i+1}"
+                print(f"{position}: {car.name} | {car.get_status()}")
+        
+        print("-" * 50)
+        time.sleep(1.5) # Pause to make it readable
+
+        # Check for race finish
+        if player_car.current_lap > TOTAL_LAPS and opponent_car.current_lap > TOTAL_LAPS:
+            break
+
+    # --- Race End ---
+    print("\n" + "#"*50)
+    print("            🏁 R A C E   F I N I S H E D 🏁")
+    print("#"*50)
+    
+    cars.sort(key=lambda car: car.total_time)
+    
+    for i, car in enumerate(cars):
+        position = f"P{i+1}"
+        print(f"{position}: **{car.name}** | Total Time: **{car.total_time:.2f}s** | Pit Stops: {car.pit_stops}")
+
+    print("\nCONGRATULATIONS!" if cars[0].name == "Player Car" else "\nBetter luck next time!")
+
+if __name__ == "__main__":
+    start_race()
